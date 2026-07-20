@@ -1,4 +1,4 @@
-# tf-mod-aws-eventbridge — SCOPE
+# terraform-aws-eventbridge — SCOPE
 
 Composite module for an Amazon EventBridge event hub. It owns a custom event bus
 plus its rules and targets, partner/API connections and API destinations,
@@ -26,9 +26,9 @@ The module manages **all** of the following (allow-list):
 Referenced by `arn`/`id`, never created here:
 
 - IAM roles EventBridge / Scheduler / Pipes assume to invoke targets —
-  `role_arn` / `target.role_arn` / `pipe.role_arn` (from `tf-mod-aws-iam-role`)
+  `role_arn` / `target.role_arn` / `pipe.role_arn` (from `terraform-aws-iam-role`)
 - KMS CMK for bus / Scheduler encryption — `kms_key_identifier`
-  (from `tf-mod-aws-kms`)
+  (from `terraform-aws-kms`)
 - Rule/target/pipe endpoints (SQS, SNS, Lambda, ECS, Step Functions, Kinesis,
   Firehose, Log group) — by `arn`
 - Dead-letter queue (SQS) for target/pipe failures — by `arn`
@@ -39,10 +39,10 @@ Referenced by `arn`/`id`, never created here:
 
 | Input | Type | Source module |
 |---|---|---|
-| `kms_key_identifier` / `schedules[*].kms_key_arn` | `string` (KMS key ARN/id) | `tf-mod-aws-kms` |
-| `rules[*].targets[*].role_arn` | `string` (IAM role ARN) | `tf-mod-aws-iam-role` |
-| `schedules[*].target.role_arn` | `string` (IAM role ARN) | `tf-mod-aws-iam-role` |
-| `pipes[*].role_arn` | `string` (IAM role ARN) | `tf-mod-aws-iam-role` |
+| `kms_key_identifier` / `schedules[*].kms_key_arn` | `string` (KMS key ARN/id) | `terraform-aws-kms` |
+| `rules[*].targets[*].role_arn` | `string` (IAM role ARN) | `terraform-aws-iam-role` |
+| `schedules[*].target.role_arn` | `string` (IAM role ARN) | `terraform-aws-iam-role` |
+| `pipes[*].role_arn` | `string` (IAM role ARN) | `terraform-aws-iam-role` |
 | `rules[*].targets[*].arn` | `string` (target ARN) | SQS/SNS/Lambda/ECS/SFN/log group modules |
 | `pipes[*].source` / `target` | `string` (ARN) | source/target service modules |
 | `rules[*].targets[*].dead_letter_arn` / `dead_letter_config.arn` | `string` (SQS ARN) | app integration modules |
@@ -163,4 +163,4 @@ Least-privilege actions the Terraform identity needs:
   with module tags: `merge(var.tags, try(each.value.tags, {}))`.
 - Invocation roles, the CMK, target endpoints, and DLQs are referenced by `arn`,
   keeping the module's blast radius to the bus and its routing config; IAM roles
-  are owned by `tf-mod-aws-iam-role`.
+  are owned by `terraform-aws-iam-role`.

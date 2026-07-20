@@ -39,17 +39,17 @@ Whether it's a star, a professional connection, or a coffee, every gesture helps
 
 ## 🗺️ Where this fits in the family
 
-`tf-mod-aws-eventbridge` is an **app-integration hub** — it consumes IAM roles, an encryption key, and target/source ARNs from foundation and service modules, and emits a bus ARN plus rule/pipe/schedule ARNs that governance and downstream services reference.
+`terraform-aws-eventbridge` is an **app-integration hub** — it consumes IAM roles, an encryption key, and target/source ARNs from foundation and service modules, and emits a bus ARN plus rule/pipe/schedule ARNs that governance and downstream services reference.
 
 ```mermaid
 flowchart LR
- role["tf-mod-aws-iam-role<br/>invocation roles (PassRole)"]
- kms["tf-mod-aws-kms<br/>CMK (SSE-KMS)"]
+ role["terraform-aws-iam-role<br/>invocation roles (PassRole)"]
+ kms["terraform-aws-kms<br/>CMK (SSE-KMS)"]
  src["source / target services<br/>SQS · SNS · Lambda · ECS · SFN · Kinesis"]
  dlq["app-integration<br/>dead-letter SQS"]
- eb["tf-mod-aws-eventbridge"]
- ct["tf-mod-aws-cloudtrail<br/>(event source)"]
- cw["tf-mod-aws-cloudwatch-log-group<br/>(pipe log sink)"]
+ eb["terraform-aws-eventbridge"]
+ ct["terraform-aws-cloudtrail<br/>(event source)"]
+ cw["terraform-aws-cloudwatch-log-group<br/>(pipe log sink)"]
 
  role -->|"role_arn / target.role_arn / pipe.role_arn"| eb
  kms -->|"kms_key_identifier / kms_key_arn"| eb
@@ -67,7 +67,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
- subgraph mod["tf-mod-aws-eventbridge"]
+ subgraph mod["terraform-aws-eventbridge"]
  bus["aws_cloudwatch_event_bus.this<br/>(keystone)<br/>SSE-KMS · DLQ · log_config"]
  rule["aws_cloudwatch_event_rule.this<br/>for_each rules"]
  tgt["aws_cloudwatch_event_target.this<br/>for_each &lt;rule&gt;::&lt;target&gt;<br/>DLQ · retry · input transformer"]
@@ -148,7 +148,7 @@ Least-privilege actions the **Terraform execution identity** needs to manage thi
 
 ## 📋 AWS Prerequisites
 
-- **Invocation roles (the core dependency).** Rules-with-targets, Scheduler schedules, and Pipes invoke their destinations under a caller-supplied execution role — **not** a service-linked role. Each role must trust the relevant service principal (`events.amazonaws.com`, `scheduler.amazonaws.com`, `pipes.amazonaws.com`) and grant invoke permission on the target (`lambda:InvokeFunction`, `sqs:SendMessage`, `states:StartExecution`, `ecs:RunTask` + `iam:PassRole` of the task roles, etc.). Owned by `tf-mod-aws-iam-role`.
+- **Invocation roles (the core dependency).** Rules-with-targets, Scheduler schedules, and Pipes invoke their destinations under a caller-supplied execution role — **not** a service-linked role. Each role must trust the relevant service principal (`events.amazonaws.com`, `scheduler.amazonaws.com`, `pipes.amazonaws.com`) and grant invoke permission on the target (`lambda:InvokeFunction`, `sqs:SendMessage`, `states:StartExecution`, `ecs:RunTask` + `iam:PassRole` of the task roles, etc.). Owned by `terraform-aws-iam-role`.
 - **Target / source resource policies.** Cross-account or service targets (Lambda resource permission, SQS/SNS access policy) must allow the EventBridge / Scheduler / Pipes principal to invoke them. Pipe **sources** (SQS/Kinesis/DynamoDB stream/MSK/MQ) must allow the pipe role to read.
 - **Connection auth secret.** Creating an `aws_cloudwatch_event_connection` causes EventBridge to provision and rotate a secret in Secrets Manager — the identity needs the Secrets Manager actions above. Supply secret values (`api_key.value`, `basic.password`, OAuth `client_secret`) from sensitive sources, never literals committed to VCS.
 - **KMS key policy (when a CMK is set).** The CMK policy must allow `events.amazonaws.com` (and `scheduler.amazonaws.com` for schedule encryption, `pipes.amazonaws.com` for pipe encryption) the relevant `kms:Decrypt` / `kms:GenerateDataKey*` actions, ideally scoped with `aws:SourceArn`.
@@ -165,7 +165,7 @@ Least-privilege actions the **Terraform execution identity** needs to manage thi
 ## 📁 Module Structure
 
 ```
-tf-mod-aws-eventbridge/
+terraform-aws-eventbridge/
 ├── providers.tf # required_providers (aws >= 6.0, < 7.0); no provider block
 ├── variables.tf # name → bus config → rules(+targets) → connections → api_destinations → schedules → pipes → tags
 ├── main.tf # bus.this + rule/target/connection/api_destination/scheduler/pipe (for_each)
@@ -182,7 +182,7 @@ Smallest working call — a CMK-encrypted custom bus with one rule routing to a 
 
 ```hcl
 module "events" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-eventbridge?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-eventbridge?ref=v1.0.0"
 
   name               = "casey-loan-events"
   kms_key_identifier = module.events_kms.arn # SSE-KMS; -preferred for PII-bearing events
@@ -221,10 +221,10 @@ module "events" {
 
 | Input | Type | Source module |
 |---|---|---|
-| `kms_key_identifier` / `schedules[*].kms_key_arn` | `string` (KMS key ARN / id) | `tf-mod-aws-kms` |
-| `rules[*].targets[*].role_arn` | `string` (IAM role ARN) | `tf-mod-aws-iam-role` |
-| `schedules[*].target.role_arn` | `string` (IAM role ARN) | `tf-mod-aws-iam-role` |
-| `pipes[*].role_arn` | `string` (IAM role ARN) | `tf-mod-aws-iam-role` |
+| `kms_key_identifier` / `schedules[*].kms_key_arn` | `string` (KMS key ARN / id) | `terraform-aws-kms` |
+| `rules[*].targets[*].role_arn` | `string` (IAM role ARN) | `terraform-aws-iam-role` |
+| `schedules[*].target.role_arn` | `string` (IAM role ARN) | `terraform-aws-iam-role` |
+| `pipes[*].role_arn` | `string` (IAM role ARN) | `terraform-aws-iam-role` |
 | `rules[*].targets[*].arn` | `string` (target ARN) | SQS / SNS / Lambda / ECS / SFN / Kinesis / log-group modules |
 | `pipes[*].source` / `pipes[*].target` | `string` (ARN) | source / target service modules |
 | `rules[*].targets[*].dead_letter_arn` | `string` (SQS ARN) | app-integration (SQS) modules |
@@ -257,7 +257,7 @@ module "events" {
 
 ```hcl
 module "events" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-eventbridge?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-eventbridge?ref=v1.0.0"
 
   name = "casey-app-events"
   # kms_key_identifier omitted → AWS-owned EventBridge key
@@ -267,11 +267,11 @@ module "events" {
 </details>
 
 <details>
-<summary><strong>2 · Customer-managed KMS (SSE-KMS) wired from <code>tf-mod-aws-kms</code></strong></summary>
+<summary><strong>2 · Customer-managed KMS (SSE-KMS) wired from <code>terraform-aws-kms</code></strong></summary>
 
 ```hcl
 module "events" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-eventbridge?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-eventbridge?ref=v1.0.0"
 
   name               = "casey-app-events"
   kms_key_identifier = module.events_kms.arn # key policy must allow events.amazonaws.com kms:Decrypt / GenerateDataKey*
@@ -290,7 +290,7 @@ provider "aws" {
 }
 
 module "events" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-eventbridge?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-eventbridge?ref=v1.0.0"
 
   name = "casey-app-events"
 
@@ -308,7 +308,7 @@ module "events" {
 
 ```hcl
 module "events" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-eventbridge?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-eventbridge?ref=v1.0.0"
 
   name = "casey-app-events"
 
@@ -335,7 +335,7 @@ module "events" {
 
 ```hcl
 module "events" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-eventbridge?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-eventbridge?ref=v1.0.0"
 
   name = "casey-app-events"
 
@@ -365,7 +365,7 @@ module "events" {
 
 ```hcl
 module "events" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-eventbridge?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-eventbridge?ref=v1.0.0"
 
   name = "casey-batch-events"
 
@@ -399,7 +399,7 @@ module "events" {
 
 ```hcl
 module "events" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-eventbridge?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-eventbridge?ref=v1.0.0"
 
   name = "casey-app-events"
 
@@ -430,7 +430,7 @@ module "events" {
 
 ```hcl
 module "events" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-eventbridge?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-eventbridge?ref=v1.0.0"
 
   name = "casey-app-events"
 
@@ -462,7 +462,7 @@ module "events" {
 
 ```hcl
 module "events" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-eventbridge?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-eventbridge?ref=v1.0.0"
 
   name = "casey-app-events"
 
@@ -490,7 +490,7 @@ module "events" {
 
 ```hcl
 module "events" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-eventbridge?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-eventbridge?ref=v1.0.0"
 
   name = "casey-app-events"
 
@@ -516,7 +516,7 @@ module "events" {
 
 ```hcl
 module "events" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-eventbridge?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-eventbridge?ref=v1.0.0"
 
   name = "casey-app-events"
 
@@ -546,7 +546,7 @@ module "events" {
 
 ```hcl
 module "events" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-eventbridge?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-eventbridge?ref=v1.0.0"
 
   name = "casey-app-events"
 
@@ -579,7 +579,7 @@ module "events" {
 
 ```hcl
 module "events" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-eventbridge?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-eventbridge?ref=v1.0.0"
 
   name               = "casey-app-events"
   kms_key_identifier = module.events_kms.arn
@@ -599,7 +599,7 @@ module "events" {
 
 ```hcl
 module "partner_events" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-eventbridge?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-eventbridge?ref=v1.0.0"
 
   # For a partner bus, name MUST equal event_source_name (validated).
   name              = "aws.partner/example.com/casey/abc123"
@@ -615,21 +615,21 @@ module "partner_events" {
 ```hcl
 # Customer-managed CMK for event encryption
 module "events_kms" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-kms?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-kms?ref=v1.0.0"
   alias  = "casey/eventbridge"
   # key policy allows events.amazonaws.com / scheduler.amazonaws.com / pipes.amazonaws.com kms:Decrypt + GenerateDataKey*
 }
 
 # Dead-letter queue for failed invocations (app-integration SQS module)
 module "events_dlq" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sqs?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sqs?ref=v1.0.0"
   name   = "casey-events-dlq"
   # queue policy allows events.amazonaws.com sqs:SendMessage
 }
 
 # Invocation role EventBridge assumes to call rule targets
 module "events_invoke_role" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-iam-role?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-iam-role?ref=v1.0.0"
   name   = "casey-events-invoke"
 
   assume_role_policy = jsonencode({
@@ -649,7 +649,7 @@ module "events_invoke_role" {
 
 # Role the pipe assumes (read source, invoke target)
 module "pipe_role" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-iam-role?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-iam-role?ref=v1.0.0"
   name   = "casey-events-pipe"
 
   assume_role_policy = jsonencode({
@@ -660,7 +660,7 @@ module "pipe_role" {
 
 # This module — the complete routing fabric wired to everything above
 module "events" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-eventbridge?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-eventbridge?ref=v1.0.0"
 
   name               = "casey-loan-events"
   kms_key_identifier = module.events_kms.arn
@@ -866,7 +866,7 @@ tags_all = { "Compliance" = "glba", "DataClass" = "restricted", "Environment" = 
 - [EventBridge quotas](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-quota.html)
 - [Using resource-based policies / service roles for EventBridge](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-use-resource-based.html)
 - Terraform: [`aws_cloudwatch_event_bus`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_bus) · [`aws_cloudwatch_event_rule`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_rule) · [`aws_cloudwatch_event_target`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_target) · [`aws_cloudwatch_event_connection`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_connection) · [`aws_cloudwatch_event_api_destination`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_api_destination) · [`aws_scheduler_schedule`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/scheduler_schedule) · [`aws_pipes_pipe`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/pipes_pipe)
-- Sibling modules: `tf-mod-aws-iam-role`, `tf-mod-aws-kms`, `tf-mod-aws-cloudwatch-log-group`, `tf-mod-aws-cloudtrail`
+- Sibling modules: `terraform-aws-iam-role`, `terraform-aws-kms`, `terraform-aws-cloudwatch-log-group`, `terraform-aws-cloudtrail`
 - Module internals: `SCOPE.md`
 
 ---
